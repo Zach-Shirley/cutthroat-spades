@@ -67,7 +67,8 @@ export function contextFromView(view: PlayerView): PlayContext {
  * ruffing chances. With only two players to beat, kings and queens are worth more than in
  * four-handed Spades, and the average hand takes 17 / 3 ≈ 5.7 tricks.
  */
-export function estimateTricks(hand: readonly Card[]): number {
+/** Hand-written trick count: honours, spade length and ruffing chances. The input to the fitted model below. */
+export function rawTricks(hand: readonly Card[]): number {
   const bySuit: number[][] = [[], [], [], []];
   for (const c of hand) bySuit[suitOf(c)].push(rankOf(c));
   for (const s of bySuit) s.sort((a, b) => b - a);
@@ -119,15 +120,50 @@ export function estimateTricks(hand: readonly Card[]): number {
       spare--;
     }
   }
-  return tricks * EST_SCALE + EST_BIAS;
+  return tricks;
 }
 
-/** Linear calibration of the raw count against tricks actually taken (fitted by `scripts/calibrate.ts`). */
-export let EST_SCALE = 1;
-export let EST_BIAS = 1.95;
-export function setCalibration(scale: number, bias: number) {
-  EST_SCALE = scale;
-  EST_BIAS = bias;
+/** Shape features of a hand, for the fitted trick model. */
+export function handFeatures(hand: readonly Card[]): number[] {
+  const bySuit: number[][] = [[], [], [], []];
+  for (const c of hand) bySuit[suitOf(c)].push(rankOf(c));
+  let aces = 0;
+  let kings = 0;
+  let queens = 0;
+  let voids = 0;
+  let singletons = 0;
+  let longest = 0;
+  for (let suit = 0; suit < 3; suit++) {
+    const r = bySuit[suit];
+    if (r.includes(12)) aces++;
+    if (r.includes(11)) kings++;
+    if (r.includes(10)) queens++;
+    if (r.length === 0) voids++;
+    if (r.length === 1) singletons++;
+    longest = Math.max(longest, r.length);
+  }
+  const spades = bySuit[SPADES];
+  const topSpades = spades.filter((r) => r >= 10).length;
+  return [rawTricks(hand), spades.length, topSpades, aces, kings, queens, voids, singletons, longest, 1];
+}
+
+/**
+ * Weights for handFeatures, fitted by least squares to the tricks Normal bots actually take
+ * (`npx tsx scripts/calibrate.ts`). null falls back to the hand-written count plus 1.95, the
+ * earlier one-number calibration.
+ */
+export let BID_WEIGHTS: number[] | null = [0.513, 0.611, 0.157, 0.466, 0.461, 0.325, -0.459, -0.118, 0.181, -1.231];
+export function setBidWeights(w: number[] | null) {
+  BID_WEIGHTS = w;
+}
+
+/** Expected tricks for a 17-card hand (the average hand takes 17 / 3 ≈ 5.7). */
+export function estimateTricks(hand: readonly Card[]): number {
+  if (!BID_WEIGHTS) return rawTricks(hand) + 1.95;
+  const f = handFeatures(hand);
+  let sum = 0;
+  for (let i = 0; i < f.length; i++) sum += f[i] * BID_WEIGHTS[i];
+  return sum;
 }
 
 /**
@@ -156,7 +192,7 @@ export function nilRisk(hand: readonly Card[]): number {
 }
 
 /** Normal and Hard: look at the hand, the bids so far and the bag count, then bid. */
-export let BID_SHADE = -0.2;
+export let BID_SHADE = -0.8;
 export function setBidShade(v: number) {
   BID_SHADE = v;
 }
