@@ -182,7 +182,7 @@ function RulesDialog({ onClose }: { onClose: () => void }) {
         <p><strong>Bags:</strong> every time you collect 10 bags you lose 100 points.</p>
         <p><strong>Nil:</strong> take no tricks at all for +100; take even one and lose 100. Every trick a nil bidder takes is also a bag. Nobody can cover for you, and both other players want you to fail.</p>
         <p><strong>Winning:</strong> when anyone reaches 300 (or the target you pick), the highest score wins. If two players are tied for the lead, play goes on.</p>
-        <p><strong>Tips:</strong> with two opponents instead of three, kings and queens win more often than in four-handed Spades. Watch the scoreboard: helping one opponent set the other is often worth a bag. Tap a dimmed card to see why it can't be played.</p>
+        <p><strong>Tips:</strong> with only two opponents to beat, kings and queens take tricks more often than in four-player Spades. Watch the scoreboard: helping one opponent set the other is often worth a bag. Tap a dimmed card to see why it can't be played.</p>
       </div>
     </Dialog>
   );

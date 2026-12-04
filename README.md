@@ -6,7 +6,7 @@ Spades for three, with no partners. Each player gets 17 cards, and the 52nd card
 
 **Status: complete, deployed and playable.** Scripted browser runs and an exploratory AI tester have played it through. It has not been tried on a physical phone.
 
-**Play it:** https://cutthroat-spades.vercel.app
+**Play it:** https://zach-shirley.github.io/cutthroat-spades/ (also https://cutthroat-spades.vercel.app)
 
 | Bidding | A trick | Hand summary |
 |---|---|---|
@@ -62,6 +62,8 @@ Four-handed bidding formulas undercount a 17-card hand badly. `npx tsx scripts/c
 | Match | Games | Win rate | Points per hand | Bids made | Bags per hand |
 |---|---|---|---|---|---|
 | Normal vs two Easy | 300 | Normal **71%** | 28.9 vs 4.1 / 8.6 | 78% vs 57% / 61% | 0.78 vs 0.51 / 0.59 |
+| Hard (128 samples) vs two Normal | 40 | Hard **78%** | 43.7 vs 7.1 / 14.2 | 90% vs 59% / 67% | 1.05 vs 0.51 / 0.68 |
+| Hard (128 samples) vs two Easy | 30 | Hard **87%** | 43.1 vs 3.5 / 5.5 | 91% vs 57% / 59% | 1.21 vs 0.54 / 0.50 |
 | Three Normal (control) | 300 | 33% / 33% / 35% | 23.7 / 24.1 / 25.3 | 71–73% | 0.55 |
 
 ## How it works
@@ -86,7 +88,7 @@ Under Git Bash, prefix the command with `MSYS_NO_PATHCONV=1`.
 
 ### Hosting
 
-A Vercel static site that deploys on every push to `main`. There is no server: everything runs in the browser.
+GitHub Pages, built and deployed by `.github/workflows/pages.yml` on every push to `main` with base path `/cutthroat-spades/`. The repo is also connected to Vercel (`cutthroat-spades.vercel.app`, built at the domain root). There is no server: everything runs in the browser.
 
 ## Run locally
 
@@ -126,7 +128,7 @@ Automated (`npm test`, 36 tests, Vitest):
 Browser checks:
 
 - `node scripts/e2e.mjs solo <url> desktop|phone [difficulty]` plays a full game to the end by clicking like a player and fails on any console error. At phone size it plays with touch, including one card flicked up with real touch events.
-- __HAIKU__
+- An exploratory AI tester (Claude Haiku) played the live site on 2026-12-04: two desktop hands, one of them on nil, and one phone hand by touch. It hand-checked every player's scoring and that the tricks totalled 17. It confirmed the out card was never played, and replayed each recorded hand through its own rules check (follow suit, spade leads, trick winners). The illegal-play hints, the 13+ bid menu and two-tap play on the phone all worked. It found no rule or scoring bugs and no console errors. Once, its own driver sat idle at the start of a hand and could not reproduce it; thousands of simulated bot hands have never stalled. It did not reach the bag penalty or the end of a game, which the unit tests cover.
 
 Never tested: a physical phone or tablet, Safari or Firefox, and how the sounds actually sound on different devices.
 
