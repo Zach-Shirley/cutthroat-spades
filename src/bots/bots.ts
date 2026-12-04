@@ -4,8 +4,10 @@ import {
   PLAYERS,
   beats,
   legalFromHand,
+  othersOf,
   placeBid,
   playCard,
+  revealHand,
   scorePlayer,
   type GameState,
   type Play,
@@ -255,7 +257,7 @@ export function monteCarloBid(view: PlayerView, rng: Rng, samples: number): numb
       const asked = [...view.bids];
       asked[view.seat] = mine;
       for (const s of later) {
-        const b = strategicBid({ ...view, seat: s, hand: hands[s], bids: asked });
+        const b = strategicBid({ ...view, seat: s, hand: hands[s], bids: asked, revealed: true });
         bids[s] = b;
         asked[s] = b;
       }
@@ -370,7 +372,8 @@ export function informedDeals(view: PlayerView, rng: Rng, voids: boolean[][], pl
       if (s === view.seat || bid === null) continue;
       const full = [...hands[s], ...playedBy[s]];
       if (bid === 0) {
-        w *= nilLikelihood(full);
+        // A blind nil says nothing about the hand.
+        if (!view.blind[s]) w *= nilLikelihood(full);
       } else {
         const d = estimateTricks(full) - bid;
         w *= Math.exp(-(d * d) / (2 * 2 * 2));
@@ -472,7 +475,7 @@ function cloneSim(sim: SimState): SimState {
  * penalty counted exactly. Against the leader it weighs a little more, since only one player wins.
  */
 function simUtility(view: PlayerView, won: number[], bids: number[]): number {
-  const pts = [0, 1, 2].map((s) => scorePlayer(s as Seat, bids[s], won[s], view.bags[s]).result.points);
+  const pts = [0, 1, 2].map((s) => scorePlayer(s as Seat, bids[s], won[s], view.bags[s], view.blind[s]).result.points);
   const me = view.seat;
   const others = [0, 1, 2].filter((s) => s !== me);
   const leader = others.reduce((a, b) => (view.scores[b] > view.scores[a] ? b : a));
@@ -528,8 +531,25 @@ export function monteCarloPlay(view: PlayerView, rng: Rng, samples: number): Car
 // ---------------------------------------------------------------- driver
 
 /** Perform whatever action `seat` owes in `state` (bid or play). */
+/**
+ * Whether a bot that has not looked should gamble on blind nil. With no partner to cover, 17 unseen
+ * cards almost never take zero tricks, so it is a last resort: far behind with the leader about to win.
+ */
+export function wantsBlindNil(view: PlayerView): boolean {
+  if (!view.canBlindNil) return false;
+  const leader = Math.max(...othersOf(view.seat).map((s) => view.scores[s]));
+  return leader - view.scores[view.seat] >= 250 && leader >= view.rules.targetScore - 60;
+}
+
 export function botAct(state: GameState, seat: Seat, difficulty: Difficulty, options: BotOptions = {}): GameState {
-  if (state.phase === "bidding" && state.turn === seat) return placeBid(state, seat, botBid(viewFor(state, seat), difficulty, options));
+  if (state.phase === "bidding" && state.turn === seat) {
+    const view = viewFor(state, seat);
+    if (!view.revealed) {
+      if (difficulty !== "easy" && wantsBlindNil(view)) return placeBid(state, seat, 0, true);
+      state = revealHand(state, seat);
+    }
+    return placeBid(state, seat, botBid(viewFor(state, seat), difficulty, options));
+  }
   if (state.phase === "playing" && state.turn === seat) return playCard(state, seat, botPlay(viewFor(state, seat), difficulty, options));
   return state;
 }

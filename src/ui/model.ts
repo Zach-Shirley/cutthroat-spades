@@ -14,7 +14,9 @@ export interface TableModel {
   difficulty: Difficulty;
   /** Solo only: change the bots' level mid-game (takes effect from their next move). */
   setDifficulty?(d: Difficulty): void;
-  bid(bid: number): void;
+  bid(bid: number, blind?: boolean): void;
+  /** Look at your cards (gives up the chance to bid blind nil). */
+  reveal(): void;
   play(card: Card): void;
   ready(): void;
   newGame(): void;

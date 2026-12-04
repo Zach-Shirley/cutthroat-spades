@@ -17,17 +17,28 @@ export interface HouseRules {
   targetScore: number;
   /** Whether nil (bidding to take no tricks) is allowed. */
   nil: boolean;
+  /**
+   * Blind nil (nil bid before looking, for ±200): off, only for a player 100 or more behind the leader,
+   * or always. Off by default: with no partner to cover, it is a long shot.
+   */
+  blindNil: BlindNilRule;
 }
+
+export type BlindNilRule = "off" | "behind100" | "always";
 
 export const DEFAULT_RULES: HouseRules = {
   targetScore: 300,
-  nil: true
+  nil: true,
+  blindNil: "off"
 };
 
 export const TARGET_OPTIONS = [200, 300, 500] as const;
 export const BAG_LIMIT = 10;
 export const BAG_PENALTY = 100;
 export const NIL_VALUE = 100;
+export const BLIND_NIL_VALUE = 200;
+/** In "behind100" mode a player must trail the leader by this much to bid blind nil. */
+export const BLIND_NIL_DEFICIT = 100;
 
 export function normalizeRules(input: unknown): HouseRules {
   const raw = (typeof input === "object" && input ? input : {}) as Partial<HouseRules>;
@@ -35,7 +46,8 @@ export function normalizeRules(input: unknown): HouseRules {
     targetScore: TARGET_OPTIONS.includes(raw.targetScore as (typeof TARGET_OPTIONS)[number])
       ? (raw.targetScore as number)
       : DEFAULT_RULES.targetScore,
-    nil: raw.nil !== false
+    nil: raw.nil !== false,
+    blindNil: raw.blindNil === "behind100" || raw.blindNil === "always" ? raw.blindNil : "off"
   };
 }
 
@@ -55,6 +67,8 @@ export interface PlayerHandResult {
   bid: number;
   won: number;
   nil: boolean;
+  /** A nil bid before looking at the cards (scores ±200). */
+  blind: boolean;
   /** Made the bid (for nil: took no tricks). */
   made: boolean;
   /** +10 per bid trick when made, −10 per bid trick when set; ±100 for nil. */
@@ -91,6 +105,10 @@ export interface GameState {
   /** The 52nd card, out of play for the hand. Hidden from everyone until the hand ends. */
   outCard: Card;
   bids: (number | null)[];
+  /** Whether each seat has looked at its cards this hand. A seat that may bid blind nil starts unrevealed. */
+  revealed: boolean[];
+  /** Which bids were blind nils. */
+  blind: boolean[];
   leader: Seat;
   turn: Seat;
   trick: Play[];
@@ -116,6 +134,8 @@ export function createGame(rules: Partial<HouseRules> = {}, seed = 1): GameState
     hands: [[], [], []],
     outCard: 0,
     bids: [null, null, null],
+    revealed: [true, true, true],
+    blind: [false, false, false],
     leader: 0,
     turn: 0,
     trick: [],
@@ -135,6 +155,8 @@ export function cloneState(state: GameState): GameState {
     bags: [...state.bags],
     hands: state.hands.map((h) => [...h]),
     bids: [...state.bids],
+    revealed: [...state.revealed],
+    blind: [...state.blind],
     trick: [...state.trick],
     tricks: [...state.tricks],
     won: [...state.won],
@@ -159,6 +181,8 @@ function dealHand(base: GameState, handNumber: number): GameState {
   state.hands = SEATS.map((s) => sortHand(deck.slice(s * HAND_SIZE, (s + 1) * HAND_SIZE)));
   state.outCard = deck[PLAYERS * HAND_SIZE];
   state.bids = [null, null, null];
+  state.revealed = SEATS.map((s) => !blindNilEligible(state, s));
+  state.blind = [false, false, false];
   state.trick = [];
   state.tricks = [];
   state.won = [0, 0, 0];
@@ -169,15 +193,46 @@ function dealHand(base: GameState, handNumber: number): GameState {
   return state;
 }
 
-/** Bid 0 (nil) to 17 tricks. */
-export function placeBid(base: GameState, seat: Seat, bid: number): GameState {
+/** The score condition for blind nil, ignoring whether the seat has looked at its cards. */
+export function blindNilEligible(state: Pick<GameState, "rules" | "scores">, seat: Seat): boolean {
+  if (!state.rules.nil || state.rules.blindNil === "off") return false;
+  if (state.rules.blindNil === "always") return true;
+  const leader = Math.max(...othersOf(seat).map((s) => state.scores[s]));
+  return leader - state.scores[seat] >= BLIND_NIL_DEFICIT;
+}
+
+/** Whether `seat` may still choose blind nil (rules allow it, it trails enough, and it has not looked). */
+export function blindNilAllowed(state: Pick<GameState, "rules" | "scores" | "revealed">, seat: Seat): boolean {
+  return !state.revealed[seat] && blindNilEligible(state, seat);
+}
+
+/** Look at your cards. After this the seat can no longer bid blind nil. */
+export function revealHand(base: GameState, seat: Seat): GameState {
+  if (base.phase !== "bidding") throw new RuleError("Bidding is over.");
+  if (base.revealed[seat]) return base;
+  const state = cloneState(base);
+  state.revealed[seat] = true;
+  return state;
+}
+
+/** Bid 0 (nil) to 17 tricks. `blind` marks a blind nil, which must be bid before looking. */
+export function placeBid(base: GameState, seat: Seat, bid: number, blind = false): GameState {
   if (base.phase !== "bidding") throw new RuleError("Bidding is over.");
   if (base.turn !== seat) throw new RuleError("It is not your turn to bid.");
   if (!Number.isInteger(bid) || bid < 0 || bid > HAND_SIZE) throw new RuleError(`Bid between 0 and ${HAND_SIZE} tricks.`);
   if (bid === 0 && !base.rules.nil) throw new RuleError("Nil bids are turned off at this table.");
+  if (blind) {
+    if (bid !== 0) throw new RuleError("Only nil can be bid blind.");
+    if (!blindNilAllowed(base, seat)) {
+      throw new RuleError(base.revealed[seat] ? "You have already looked at your cards." : "Blind nil is not allowed right now.");
+    }
+  }
   const state = cloneState(base);
   state.bids[seat] = bid;
+  state.blind[seat] = blind;
+  if (!blind) state.revealed[seat] = true;
   if (state.bids.every((b) => b !== null)) {
+    state.revealed = [true, true, true];
     state.phase = "playing";
     state.leader = leftOf(state.dealer);
     state.turn = state.leader;
@@ -269,18 +324,19 @@ export function illegalReason(state: Pick<GameState, "trick" | "hands" | "spades
 /**
  * Score one player's hand.
  *
- * - Nil: +100 if they take no tricks, −100 if they take any. Every trick a nil bidder takes is a bag.
+ * - Nil: +100 if they take no tricks, −100 if they take any (blind nil ±200). Every trick a nil bidder takes is a bag.
  * - Otherwise made: +10 per bid trick and +1 per overtrick (a bag). Set: −10 per bid trick.
  * - Every time a player's running bag count reaches 10 they lose 100 and the count drops by 10.
  */
-export function scorePlayer(seat: Seat, bid: number, won: number, bagsBefore: number): { result: PlayerHandResult; bagsAfter: number } {
+export function scorePlayer(seat: Seat, bid: number, won: number, bagsBefore: number, blind = false): { result: PlayerHandResult; bagsAfter: number } {
   const nil = bid === 0;
   let made: boolean;
   let bidPoints: number;
   let bags: number;
   if (nil) {
     made = won === 0;
-    bidPoints = made ? NIL_VALUE : -NIL_VALUE;
+    const value = blind ? BLIND_NIL_VALUE : NIL_VALUE;
+    bidPoints = made ? value : -value;
     bags = won;
   } else {
     made = won >= bid;
@@ -294,13 +350,13 @@ export function scorePlayer(seat: Seat, bid: number, won: number, bagsBefore: nu
     bagPenalty -= BAG_PENALTY;
   }
   return {
-    result: { seat, bid, won, nil, made, bidPoints, bags, bagPenalty, points: bidPoints + bags + bagPenalty },
+    result: { seat, bid, won, nil, blind: nil && blind, made, bidPoints, bags, bagPenalty, points: bidPoints + bags + bagPenalty },
     bagsAfter: running
   };
 }
 
 function scoreHand(state: GameState) {
-  const players = SEATS.map((s) => scorePlayer(s, state.bids[s] ?? 0, state.won[s], state.bags[s]));
+  const players = SEATS.map((s) => scorePlayer(s, state.bids[s] ?? 0, state.won[s], state.bags[s], state.blind[s]));
   state.scores = SEATS.map((s) => state.scores[s] + players[s].result.points);
   state.bags = players.map((p) => p.bagsAfter);
   state.history.push({

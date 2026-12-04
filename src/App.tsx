@@ -167,6 +167,17 @@ function RulesEditor({ rules, onChange, disabled }: { rules: HouseRules; onChang
         <input type="checkbox" checked={rules.nil} disabled={disabled} onChange={(e) => onChange({ ...rules, nil: e.target.checked })} />
         <span>Allow nil bids (±100)</span>
       </label>
+      <div className="field">
+        <span>Blind nil (±200)</span>
+        <div className="segmented" role="radiogroup" aria-label="Blind nil">
+          {([["off", "Off"], ["behind100", "Down 100+"], ["always", "Always"]] as const).map(([v, label]) => (
+            <button key={v} role="radio" aria-checked={rules.blindNil === v} className={rules.blindNil === v ? "is-on" : ""} disabled={disabled || !rules.nil} onClick={() => onChange({ ...rules, blindNil: v })}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <small className="muted">Bid nil before looking at your cards. "Down 100+" means 100 or more behind the leader.</small>
+      </div>
     </div>
   );
 }
@@ -183,6 +194,7 @@ function RulesDialog({ onClose }: { onClose: () => void }) {
         <p><strong>Scoring:</strong> make your bid and score 10 per trick bid, plus 1 per extra trick (a <em>bag</em>). Fall short and lose 10 per trick bid.</p>
         <p><strong>Bags:</strong> every time you collect 10 bags you lose 100 points.</p>
         <p><strong>Nil:</strong> take no tricks at all for +100; take even one and lose 100. Every trick a nil bidder takes is also a bag. Nobody can cover for you, and both other players want you to fail.</p>
+        <p><strong>Blind nil</strong> (a house rule, off by default): before looking at your cards, bid nil for +200, or −200 if you take a trick. You can allow it always, or only for a player 100 or more behind the leader. With 17 unseen cards and no partner it rarely works; it's a comeback gamble.</p>
         <p><strong>Winning:</strong> when anyone reaches 300 (or the target you pick), the highest score wins. If two players are tied for the lead, play goes on.</p>
         <p><strong>Tips:</strong> with only two opponents to beat, kings and queens take tricks more often than in four-player Spades. Watch the scoreboard: helping one opponent set the other is often worth a bag. Tap a dimmed card to see why it can't be played.</p>
       </div>
@@ -199,7 +211,11 @@ function SoloGame({ settings, resume, onExit }: { settings: SoloSettings; resume
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [tipsReset, setTipsReset] = useState(false);
   const r = model.view.rules;
-  const rulesText = [`game to ${r.targetScore}`, r.nil ? "nil allowed" : "no nil"].join(" · ");
+  const rulesText = [
+    `game to ${r.targetScore}`,
+    r.nil ? "nil allowed" : "no nil",
+    !r.nil || r.blindNil === "off" ? "no blind nil" : r.blindNil === "always" ? "blind nil on any hand" : "blind nil when 100+ behind"
+  ].join(" · ");
   const closeMenu = () => {
     setMenu(false);
     setConfirmRestart(false);

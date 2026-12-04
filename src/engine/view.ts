@@ -1,5 +1,5 @@
 import type { Card } from "./cards";
-import { legalPlays, type CompletedTrick, type GameState, type HandResult, type HouseRules, type Phase, type Play, type Seat } from "./game";
+import { blindNilAllowed, legalPlays, type CompletedTrick, type GameState, type HandResult, type HouseRules, type Phase, type Play, type Seat } from "./game";
 
 /** What one seat is allowed to know. Other hands are reduced to counts, and the out card stays hidden until the hand ends. */
 export interface PlayerView {
@@ -10,7 +10,12 @@ export interface PlayerView {
   dealer: Seat;
   scores: number[];
   bags: number[];
+  /** Empty while this seat has not looked at its cards (it may still bid blind nil). */
   hand: Card[];
+  revealed: boolean;
+  canBlindNil: boolean;
+  /** Which bids were blind nils. */
+  blind: boolean[];
   handCounts: number[];
   bids: (number | null)[];
   leader: Seat;
@@ -33,7 +38,10 @@ export function viewFor(state: GameState, seat: Seat): PlayerView {
     dealer: state.dealer,
     scores: [...state.scores],
     bags: [...state.bags],
-    hand: [...state.hands[seat]],
+    hand: state.revealed[seat] ? [...state.hands[seat]] : [],
+    revealed: state.revealed[seat],
+    canBlindNil: state.phase === "bidding" && blindNilAllowed(state, seat),
+    blind: [...state.blind],
     handCounts: state.hands.map((h) => h.length),
     bids: [...state.bids],
     leader: state.leader,

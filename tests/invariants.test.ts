@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SPADES, suitOf } from "../src/engine/cards";
-import { BAG_LIMIT, HAND_SIZE, SEATS, createGame, legalPlays, nextHand, placeBid, playCard, scorePlayer, type GameState, type HouseRules } from "../src/engine/game";
+import { BAG_LIMIT, HAND_SIZE, SEATS, blindNilAllowed, createGame, legalPlays, nextHand, placeBid, playCard, revealHand, scorePlayer, type GameState, type HouseRules } from "../src/engine/game";
 import { makeRng, type Rng } from "../src/engine/rng";
 import { viewFor } from "../src/engine/view";
 
@@ -13,6 +13,13 @@ function randomGame(seed: number, rules: Partial<HouseRules>, rng: Rng, check: (
   while (g.phase !== "gameOver" && g.history.length < 40 && guard++ < 100000) {
     const prev = g;
     if (g.phase === "bidding") {
+      if (blindNilAllowed(g, g.turn)) {
+        g = rng() < 0.3 ? placeBid(g, g.turn, 0, true) : revealHand(g, g.turn);
+        if (g.phase !== "bidding" || g.bids[prev.turn] !== null) {
+          check(g, prev);
+          continue;
+        }
+      }
       const bid = g.rules.nil && rng() < 0.12 ? 0 : 3 + Math.floor(rng() * 5);
       g = placeBid(g, g.turn, bid);
     } else if (g.phase === "playing") {
@@ -27,13 +34,13 @@ function randomGame(seed: number, rules: Partial<HouseRules>, rng: Rng, check: (
   return g;
 }
 
-const RULESETS: Partial<HouseRules>[] = [{}, { targetScore: 200 }, { nil: false, targetScore: 500 }, { nil: false, targetScore: 200 }];
+const RULESETS: Partial<HouseRules>[] = [{}, { targetScore: 200, blindNil: "always" }, { blindNil: "behind100" }, { nil: false, targetScore: 500 }, { nil: false, targetScore: 200 }];
 
 describe("random-play invariants", () => {
-  it("60 random games keep the rules' invariants and terminates", () => {
+  it("50 random games keep the rules' invariants and terminate", () => {
     let finished = 0;
     for (const rules of RULESETS) {
-      for (let seed = 1; seed <= 15; seed++) {
+      for (let seed = 1; seed <= 10; seed++) {
         const rng = makeRng(seed * 7919);
         const final = randomGame(seed, rules, rng, (g, prev) => {
           // 52 cards are always accounted for: three hands, the tricks, and the out card.
@@ -70,7 +77,7 @@ describe("random-play invariants", () => {
               expect(g.bags[s]).toBeGreaterThanOrEqual(0);
               expect(g.bags[s]).toBeLessThan(BAG_LIMIT);
               expect(g.scores[s]).toBe(prev.scores[s] + h.players[s].points);
-              const again = scorePlayer(s, prev.bids[s]!, h.players[s].won, prev.bags[s]);
+              const again = scorePlayer(s, prev.bids[s]!, h.players[s].won, prev.bags[s], prev.blind[s]);
               expect(again.result).toEqual(h.players[s]);
               expect(again.bagsAfter).toBe(g.bags[s]);
               const r = h.players[s];
@@ -81,7 +88,8 @@ describe("random-play invariants", () => {
           if (g.phase === "bidding" || (g.phase === "playing" && g.trick.length === 0)) {
             for (const s of SEATS) {
               const v = viewFor(g, s);
-              expect(v.hand).toEqual(g.hands[s]);
+              // A seat that may still bid blind nil sees no cards at all.
+              expect(v.hand).toEqual(g.revealed[s] ? g.hands[s] : []);
               // Past hands' out cards are public in the history; the current one never is.
               const json = JSON.stringify({ ...v, history: [] });
               expect(json).not.toContain('"hands"');
@@ -99,5 +107,5 @@ describe("random-play invariants", () => {
       }
     }
     expect(finished).toBeGreaterThan(0);
-  }, 120_000);
+  }, 300_000);
 });

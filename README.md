@@ -38,6 +38,7 @@ Standard Spades rules, cut down to three players:
 - **Breaking spades:** nobody may lead a spade until a spade has been played on another suit, unless they hold nothing but spades.
 - **Scoring:** make your bid and score 10 per trick bid, plus 1 per extra trick (a **bag**). Fall short (be *set*) and lose 10 per trick bid.
 - **Nil:** +100 for taking no tricks, −100 for taking any. Every trick a nil bidder takes is also a bag. Nobody can cover a nil, and both opponents want it broken. Nil can be turned off on the home screen.
+- **Blind nil** (house rule, off by default): bid nil before looking at your cards, for +200 or −200. Set it to *Always*, or *Down 100+* for a player 100 or more behind the leader. A player who may bid blind sees their hand face down and chooses **Show my cards** or **Bid blind nil**. With 17 unseen cards and no partner to cover, it rarely works, so the bots only try it when far behind a leader close to winning. It's off by default because otherwise a trailing player would get an extra click every hand for a gamble that almost never pays.
 - **Bags:** every time your running bag count reaches 10, you lose 100 points and the count drops by 10.
 - **End:** when anyone reaches the target (300 by default; 200 or 500 on the home screen), the highest score wins. If two players tie for the lead, another hand is played.
 
@@ -113,6 +114,7 @@ Automated (`npm test`, 36 tests, Vitest):
   - the deal: 17 cards to each of three seats, one card set aside, all 52 accounted for
   - bidding order and the dealer rotating among three seats
   - bids limited to 0–17, and nil only when allowed
+  - blind nil: off by default; face-down hands only for eligible players; looking ends the option; only nil can be blind; ±200 scoring; every hand shown once bidding ends
   - legal plays: spades can't be led before they break (except from an all-spade hand), and you must follow suit
   - trick winners for three-card tricks, and 17 tricks with the winner leading
   - scoring: an exact bid, overtricks, a set, the 10-bag penalty (including landing exactly on 10, and two penalties in one hand), nil made, and nil broken with its bags

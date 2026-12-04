@@ -33,7 +33,7 @@ describe("bots", () => {
   it("every difficulty only makes legal moves through full games", () => {
     for (const d of DIFFICULTIES) {
       const rng = makeRng(5);
-      let g: GameState = createGame({ targetScore: 200 }, 17);
+      let g: GameState = createGame({ targetScore: 200, blindNil: "always" }, 17);
       let guard = 0;
       while (g.phase !== "gameOver" && guard++ < 5000) {
         if (g.phase === "handOver") {
@@ -191,5 +191,20 @@ describe("bots", () => {
   it("Normal beats two Easy bots", () => {
     const r = simulate(["normal", "easy", "easy"], 30, { seed: 11 });
     expect(r.stats[0].wins).toBeGreaterThan(r.stats[1].wins + r.stats[2].wins);
+  });
+});
+
+describe("blind nil bots", () => {
+  it("only gamble on blind nil when far behind a leader close to winning", async () => {
+    const { wantsBlindNil } = await import("../src/bots/bots");
+    const { viewFor } = await import("../src/engine/view");
+    const base = createGame({ blindNil: "always" }, 9);
+    const at = (scores: number[]) => viewFor({ ...base, scores }, base.turn);
+    const me = base.turn;
+    const sc = (mine: number, lead: number) => [0, 1, 2].map((s) => (s === me ? mine : s === (me + 1) % 3 ? lead : 0));
+    expect(wantsBlindNil(at(sc(0, 0)))).toBe(false);
+    expect(wantsBlindNil(at(sc(0, 200)))).toBe(false);
+    expect(wantsBlindNil(at(sc(-10, 260)))).toBe(true);
+    expect(wantsBlindNil(viewFor({ ...base, scores: sc(-10, 260), revealed: [true, true, true] }, me))).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { botAct, type Difficulty } from "../bots/bots";
 import type { Card } from "../engine/cards";
-import { SEATS, createGame, nextHand, placeBid, playCard, type GameState, type HouseRules } from "../engine/game";
+import { SEATS, createGame, nextHand, normalizeRules, placeBid, playCard, revealHand, type GameState, type HouseRules } from "../engine/game";
 import { randomSeed } from "../engine/rng";
 import { viewFor } from "../engine/view";
 import type { TableModel } from "./model";
@@ -31,6 +31,12 @@ const HARD_SAMPLES = 128;
 export function savedSoloGame(): SavedGame | null {
   const saved = load<SavedGame | null>(SAVE_KEY, null);
   if (!saved || saved.version !== 2 || !saved.state?.hands || saved.state.phase === "gameOver") return null;
+  // Games saved before blind nil existed have no reveal or blind flags: everyone has looked, nobody bid blind.
+  const st = saved.state;
+  st.rules = normalizeRules(st.rules);
+  if (!Array.isArray(st.revealed)) st.revealed = [true, true, true];
+  if (!Array.isArray(st.blind)) st.blind = [false, false, false];
+  st.history = st.history.map((h) => ({ ...h, players: h.players.map((p) => ({ ...p, blind: p.blind ?? false })) }));
   return saved;
 }
 
@@ -86,7 +92,8 @@ export function useLocalGame(settings: SoloSettings, resume: boolean, onExit: ()
     })),
     difficulty,
     setDifficulty: (d: Difficulty) => setGame((g) => ({ ...g, difficulty: d })),
-    bid: (bid: number) => update((s) => placeBid(s, 0, bid)),
+    bid: (bid: number, blind = false) => update((s) => placeBid(s, 0, bid, blind)),
+    reveal: () => update((s) => revealHand(s, 0)),
     play: (card: Card) => update((s) => playCard(s, 0, card)),
     ready: () => update((s) => (s.phase === "handOver" ? nextHand(s) : s)),
     // A new game keeps this game's rules and difficulty.

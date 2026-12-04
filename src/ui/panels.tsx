@@ -67,7 +67,7 @@ export function ScoreSheet({ view, seats, onClose }: { view: PlayerView; seats: 
                   return (
                     <td key={s}>
                       <span className="score-bid">
-                        {r.nil ? "nil" : `bid ${r.bid}`} · took {r.won}
+                        {r.nil ? (r.blind ? "blind nil" : "nil") : `bid ${r.bid}`} · took {r.won}
                         {!r.made && <span className="set-tag">{r.nil ? "broken" : "set"}</span>}
                         {r.bagPenalty < 0 && <span className="set-tag">bags {r.bagPenalty}</span>}
                       </span>
@@ -155,7 +155,7 @@ function PlayerBreakdown({ h, seat, seats, you }: { h: HandResult; seat: Seat; s
   const r = h.players[seat];
   const rows: [string, number, string?][] = [];
   if (r.nil) {
-    rows.push([`Nil ${r.made ? "made" : `broken (${r.won} trick${r.won === 1 ? "" : "s"})`}`, r.bidPoints, r.made ? "pts-good" : "pts-bad"]);
+    rows.push([`${r.blind ? "Blind nil" : "Nil"} ${r.made ? "made" : `broken (${r.won} trick${r.won === 1 ? "" : "s"})`}`, r.bidPoints, r.made ? "pts-good" : "pts-bad"]);
   } else {
     const extra = r.made && r.won > r.bid ? ` (+${r.won - r.bid} over)` : "";
     rows.push([`Bid ${r.bid}, took ${r.won}${extra}: ${r.made ? "made" : "set"}`, r.bidPoints, r.made ? "pts-good" : "pts-bad"]);

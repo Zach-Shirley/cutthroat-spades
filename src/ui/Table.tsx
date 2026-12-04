@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { strategicBid } from "../bots/bots";
 import { SPADES, SUIT_SYMBOLS, cardName, rankOf, suitOf, type Card } from "../engine/cards";
-import { HAND_SIZE, NIL_VALUE, PLAYERS, type CompletedTrick, type Play, type Seat } from "../engine/game";
+import { BLIND_NIL_DEFICIT, BLIND_NIL_VALUE, HAND_SIZE, NIL_VALUE, PLAYERS, type CompletedTrick, type Play, type Seat } from "../engine/game";
 import type { PlayerView } from "../engine/view";
 import { PlayingCard, SuitIcon } from "./Card";
 import { POSITION_NAMES, relativePosition, seatName, type SeatDisplay, type TableModel } from "./model";
@@ -43,9 +43,9 @@ function illegalHint(view: PlayerView, card: Card): string {
   return "That card can't be played now.";
 }
 
-export function bidLabel(bid: number | null): string {
+export function bidLabel(bid: number | null, blind = false): string {
   if (bid === null) return "";
-  if (bid === 0) return "Nil";
+  if (bid === 0) return blind ? "Blind nil" : "Nil";
   return `Bid ${bid}`;
 }
 
@@ -101,6 +101,7 @@ export function Table({ model, onMenu }: { model: TableModel; onMenu: () => void
       sfx.deal(HAND_SIZE);
       return;
     }
+    if (!before.revealed && view.revealed) setDealing(true);
     const playedBefore = before.tricks.length * PLAYERS + before.trick.length;
     const playedNow = view.tricks.length * PLAYERS + view.trick.length;
     if (playedNow > playedBefore) {
@@ -247,7 +248,9 @@ export function Table({ model, onMenu }: { model: TableModel; onMenu: () => void
 
   function status(): string {
     if (bidding) {
-      if (myBidTurn) return "Your bid: how many of the 17 tricks will you take?";
+      if (myBidTurn) return view.revealed ? "Your bid: how many of the 17 tricks will you take?" : "Look at your cards, or bid blind nil.";
+      if (!view.revealed && view.canBlindNil && view.bids[you] === null) return `${seats[view.turn].name} is bidding. You may still bid blind nil.`;
+      if (view.blind[you]) return `You bid blind nil. ${seats[view.turn].name} is bidding…`;
       return `${seats[view.turn].name} is bidding…`;
     }
     if (view.phase === "playing") {
@@ -270,7 +273,7 @@ export function Table({ model, onMenu }: { model: TableModel; onMenu: () => void
   const showSummary = view.phase === "handOver" && !busy;
   const showGameOver = view.phase === "gameOver" && !busy;
   const lastTrick = view.tricks.length ? view.tricks[view.tricks.length - 1] : null;
-  const handCards: Card[] = [...view.hand].sort(displayOrder);
+  const handCards: (Card | null)[] = view.revealed ? [...view.hand].sort(displayOrder) : Array.from({ length: view.handCounts[you] }, () => null);
   const n = handCards.length;
 
   // Touch: slide a finger along the hand to move the selection; flick up to play it.
@@ -364,7 +367,7 @@ export function Table({ model, onMenu }: { model: TableModel; onMenu: () => void
           })}
         </div>
 
-        {bidding && <BidPanel view={view} seats={seats} onBid={(bid) => model.bid(bid)} />}
+        {bidding && <BidPanel view={view} seats={seats} onBid={(bid, blind) => model.bid(bid, blind)} onReveal={model.reveal} />}
 
         {moment && (
           <div key={moment.id} className={`moment is-${moment.tone}`} role="status">
@@ -384,8 +387,9 @@ export function Table({ model, onMenu }: { model: TableModel; onMenu: () => void
       </main>
 
       <footer className={`me ${canPlay ? "is-turn" : ""}`}>
-        <div className={`hand ${dealing ? "is-dealing" : ""}`} style={{ "--n": n } as React.CSSProperties} key={handKey} {...scrubHandlers}>
+        <div className={`hand ${dealing ? "is-dealing" : ""}`} style={{ "--n": n } as React.CSSProperties} key={`${handKey}-${view.revealed}`} {...scrubHandlers}>
           {handCards.map((card, i) => {
+            if (card === null) return <PlayingCard key={`down-${i}`} faceDown className="hand-card" style={{ "--i": i } as React.CSSProperties} />;
             const playable = canPlay && view.legal.includes(card);
             const dim = view.phase === "playing" && view.turn === you && !busy && !view.legal.includes(card);
             return (
@@ -403,7 +407,7 @@ export function Table({ model, onMenu }: { model: TableModel; onMenu: () => void
       </footer>
 
       {!panel && (() => {
-        const id = myBidTurn && !busy && !coach.isSeen("bid")
+        const id = myBidTurn && view.revealed && !busy && !coach.isSeen("bid")
           ? "bid"
           : canPlay && coach.isSeen("bid") && !coach.isSeen("play")
             ? "play"
@@ -447,7 +451,7 @@ function PlayerBoard({ view, seats, onOpen }: { view: PlayerView; seats: SeatDis
               </span>
               {view.phase === "playing" && bid !== null && (
                 <span className="team-progress" title="Tricks taken / tricks bid this hand">
-                  {bid === 0 ? `nil · ${view.won[s]}` : `${view.won[s]}/${bid}`}
+                  {bid === 0 ? `${view.blind[s] ? "blind nil" : "nil"} · ${view.won[s]}` : `${view.won[s]}/${bid}`}
                 </span>
               )}
             </span>
@@ -459,12 +463,12 @@ function PlayerBoard({ view, seats, onOpen }: { view: PlayerView; seats: SeatDis
   );
 }
 
-function BidPanel({ view, seats, onBid }: { view: PlayerView; seats: SeatDisplay[]; onBid: (bid: number) => void }) {
+function BidPanel({ view, seats, onBid, onReveal }: { view: PlayerView; seats: SeatDisplay[]; onBid: (bid: number, blind: boolean) => void; onReveal: () => void }) {
   const you = view.seat;
   const myTurn = view.turn === you;
   const [choice, setChoice] = useState<number | null>(null);
   useEffect(() => setChoice(null), [view.handNumber]);
-  const suggestion = useMemo(() => (myTurn ? strategicBid(view) : null), [view, myTurn]);
+  const suggestion = useMemo(() => (view.revealed && myTurn ? strategicBid(view) : null), [view, myTurn]);
 
   const order = [1, 2, 3].map((k) => ((view.dealer + k) % PLAYERS) as Seat);
   const bidsLine = (
@@ -472,11 +476,30 @@ function BidPanel({ view, seats, onBid }: { view: PlayerView; seats: SeatDisplay
       {order.map((s) => (
         <li key={s} className={`${s === view.turn ? "is-turn" : ""} ${s === you ? "is-us" : ""}`}>
           <span className="bid-who">{seatName(seats, s, you)}</span>
-          <span className="bid-what">{view.bids[s] === null ? (s === view.turn ? "…" : "—") : bidLabel(view.bids[s]).replace("Bid ", "")}</span>
+          <span className="bid-what">{view.bids[s] === null ? (s === view.turn ? "…" : "—") : bidLabel(view.bids[s], view.blind[s]).replace("Bid ", "")}</span>
         </li>
       ))}
     </ol>
   );
+
+  if (!view.revealed && view.bids[you] === null) {
+    const why = view.rules.blindNil === "always" ? "This table allows blind nil on any hand" : `You are ${BLIND_NIL_DEFICIT} or more behind the leader, so you may bid blind nil`;
+    return (
+      <div className="bid-panel">
+        <h3>Blind nil?</h3>
+        <p className="muted small">
+          {why}: bid nil before you look. Take no tricks for +{BLIND_NIL_VALUE}; take any and lose {BLIND_NIL_VALUE}. Nobody covers for you, so it is a long shot.
+        </p>
+        {bidsLine}
+        <div className="bid-actions">
+          <button className="primary-btn" onClick={onReveal}>Show my cards</button>
+          <button className="secondary-btn danger" disabled={!myTurn} onClick={() => onBid(0, true)}>
+            Bid blind nil {myTurn ? "" : "(on your turn)"}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!myTurn) {
     return <div className="bid-panel is-compact">{bidsLine}</div>;
@@ -516,7 +539,7 @@ function BidPanel({ view, seats, onBid }: { view: PlayerView; seats: SeatDisplay
           ? `Nil: take no tricks for +${NIL_VALUE}, or lose ${NIL_VALUE} if you take one. Every trick you take is a bag. Nobody covers for you.`
           : `${anyOther ? `Bid so far: ${othersBid} of 17. ` : ""}${suggestion !== null ? `A bot would bid ${suggestion === 0 ? "nil" : suggestion} with this hand.` : ""}`}
       </p>
-      <button className="primary-btn wide" disabled={choice === null} onClick={() => choice !== null && onBid(choice)}>
+      <button className="primary-btn wide" disabled={choice === null} onClick={() => choice !== null && onBid(choice, false)}>
         {choice === null ? "Pick a number" : choice === 0 ? "Bid nil" : `Bid ${choice}`}
       </button>
     </div>
@@ -528,7 +551,7 @@ function SeatPlate(props: { seat: Seat; view: PlayerView; display: SeatDisplay; 
   const bid = view.bids[seat];
   const isNil = bid === 0;
   const nilBroken = isNil && view.won[seat] > 0;
-  const bidText = bid === null ? (view.phase === "bidding" ? (view.turn === seat ? "bidding…" : "waiting") : "") : bidLabel(bid);
+  const bidText = bid === null ? (view.phase === "bidding" ? (view.turn === seat ? "bidding…" : "waiting") : "") : bidLabel(bid, view.blind[seat]);
   return (
     <div className={`plate ${props.toAct ? "is-acting" : ""} seat-${props.position} ${display.kind === "you" ? "is-team-us" : "is-team-them"}`}>
       <div className="plate-avatar" aria-hidden="true">

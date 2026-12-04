@@ -3,7 +3,9 @@ import { CLUBS, DIAMONDS, HEARTS, SPADES, makeCard, sortHand, type Card } from "
 import {
   DEFAULT_RULES,
   HAND_SIZE,
+  BLIND_NIL_VALUE,
   RuleError,
+  blindNilAllowed,
   createGame,
   gameWinner,
   legalFromHand,
@@ -12,6 +14,7 @@ import {
   normalizeRules,
   placeBid,
   playCard,
+  revealHand,
   scorePlayer,
   standings,
   trickWinner,
@@ -88,8 +91,9 @@ describe("deal and bidding", () => {
 
   it("normalizes unknown rule input to the defaults", () => {
     expect(normalizeRules(null)).toEqual(DEFAULT_RULES);
-    expect(normalizeRules({ targetScore: 777, nil: "yes", blindNil: "always", mercy: true })).toEqual(DEFAULT_RULES);
-    expect(normalizeRules({ targetScore: 500, nil: false })).toEqual({ targetScore: 500, nil: false });
+    expect(normalizeRules({ targetScore: 777, nil: "yes", blindNil: "sometimes", mercy: true })).toEqual(DEFAULT_RULES);
+    expect(normalizeRules({ targetScore: 500, nil: false })).toEqual({ targetScore: 500, nil: false, blindNil: "off" });
+    expect(normalizeRules({ blindNil: "behind100" }).blindNil).toBe("behind100");
   });
 
   it("each view shows only that seat's hand, and never the out card mid-hand", () => {
@@ -235,5 +239,60 @@ describe("game end", () => {
   it("a hand dealt from a rigged state keeps sorted hands", () => {
     const g = createGame({}, 2);
     for (const h of g.hands) expect(h).toEqual(sortHand(h as Card[]));
+  });
+});
+
+describe("blind nil", () => {
+  /** A fresh hand after setting the scores, so the deal decides who starts face down. */
+  function dealWithScores(rules: Parameters<typeof createGame>[0], scores: number[]): GameState {
+    let g = playOut(bidAll(createGame(rules, 5), { 0: 4, 1: 4, 2: 4 }));
+    g = { ...g, scores, phase: "handOver", winner: null };
+    return nextHand(g);
+  }
+
+  it("is off by default, so every hand starts face up", () => {
+    const g = dealWithScores({}, [0, 150, 0]);
+    expect(g.revealed).toEqual([true, true, true]);
+    expect(() => placeBid(g, g.turn, 0, true)).toThrow(RuleError);
+  });
+
+  it("in 'behind100' mode, only players 100+ behind the leader start face down", () => {
+    const g = dealWithScores({ blindNil: "behind100" }, [20, 150, 60]);
+    expect(g.revealed).toEqual([false, true, true]);
+    expect(blindNilAllowed(g, 0)).toBe(true);
+    expect(blindNilAllowed(g, 2)).toBe(false);
+    expect(viewFor(g, 0).hand).toEqual([]);
+    expect(viewFor(g, 0).canBlindNil).toBe(true);
+    expect(viewFor(g, 2).canBlindNil).toBe(false);
+    expect(viewFor(g, 1).hand).toHaveLength(HAND_SIZE);
+  });
+
+  it("'always' lets anyone go blind until they look, and needs nil allowed", () => {
+    const g = dealWithScores({ blindNil: "always" }, [0, 0, 0]);
+    expect(g.revealed).toEqual([false, false, false]);
+    const looked = revealHand(g, g.turn);
+    expect(blindNilAllowed(looked, g.turn)).toBe(false);
+    expect(() => placeBid(looked, g.turn, 0, true)).toThrow(RuleError);
+    expect(() => placeBid(g, g.turn, 3, true)).toThrow(RuleError);
+    const noNil = dealWithScores({ blindNil: "always", nil: false }, [0, 0, 0]);
+    expect(noNil.revealed).toEqual([true, true, true]);
+  });
+
+  it("scores ±200 and reveals every hand once bidding ends", () => {
+    let g = dealWithScores({ blindNil: "always" }, [0, 0, 0]);
+    const blindSeat = g.turn;
+    g = placeBid(g, blindSeat, 0, true);
+    expect(g.blind[blindSeat]).toBe(true);
+    expect(g.revealed[blindSeat]).toBe(false);
+    while (g.phase === "bidding") g = placeBid(g, g.turn, 5);
+    expect(g.revealed).toEqual([true, true, true]);
+    expect(viewFor(g, blindSeat).hand).toHaveLength(HAND_SIZE);
+    expect(scorePlayer(0, 0, 0, 0, true).result).toMatchObject({ blind: true, made: true, bidPoints: BLIND_NIL_VALUE });
+    expect(scorePlayer(0, 0, 2, 0, true).result).toMatchObject({ blind: true, made: false, bidPoints: -BLIND_NIL_VALUE, bags: 2 });
+    expect(scorePlayer(0, 4, 4, 0, true).result.blind).toBe(false);
+    g = playOut(g);
+    const r = g.history[g.history.length - 1].players[blindSeat];
+    expect(r.blind).toBe(true);
+    expect(Math.abs(r.bidPoints)).toBe(BLIND_NIL_VALUE);
   });
 });
