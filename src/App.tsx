@@ -1,0 +1,237 @@
+import { useEffect, useMemo, useState } from "react";
+import type { Difficulty } from "./bots/bots";
+import { DEFAULT_RULES, TARGET_OPTIONS, normalizeRules, type HouseRules } from "./engine/game";
+import { CardDefs, PlayingCard, SuitIcon } from "./ui/Card";
+import type { TableModel } from "./ui/model";
+import { Dialog } from "./ui/panels";
+import { load, save } from "./ui/storage";
+import { Table } from "./ui/Table";
+import { clearSoloGame, savedSoloGame, useLocalGame, type SoloSettings } from "./ui/useLocalGame";
+
+type Screen = { name: "home" } | { name: "solo"; resume: boolean };
+
+const SETTINGS_KEY = "cutthroat-spades.settings";
+const SOLO_FLAG = "cutthroat-spades.inSolo";
+const DEFAULT_SETTINGS: SoloSettings = { difficulty: "normal", rules: DEFAULT_RULES, playerName: "", pace: 1 };
+
+function loadSettings(): SoloSettings {
+  const s = load<Partial<SoloSettings>>(SETTINGS_KEY, {});
+  return {
+    difficulty: s.difficulty === "easy" || s.difficulty === "hard" ? s.difficulty : "normal",
+    rules: normalizeRules(s.rules),
+    playerName: typeof s.playerName === "string" ? s.playerName.slice(0, 16) : "",
+    pace: s.pace === 0.5 ? 0.5 : 1
+  };
+}
+
+function initialScreen(): Screen {
+  // A refresh during a solo game goes straight back to the table.
+  if (sessionStorage.getItem(SOLO_FLAG) === "1" && savedSoloGame()) return { name: "solo", resume: true };
+  return { name: "home" };
+}
+
+export default function App() {
+  const [screen, setScreen] = useState<Screen>(initialScreen);
+  const [settings, setSettings] = useState<SoloSettings>(loadSettings);
+  const [showRules, setShowRules] = useState(false);
+  useEffect(() => save(SETTINGS_KEY, settings), [settings]);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(SOLO_FLAG, screen.name === "solo" ? "1" : "0");
+    } catch {
+      /* storage unavailable */
+    }
+  }, [screen.name]);
+
+  const goHome = () => {
+    window.history.replaceState(null, "", window.location.pathname);
+    setScreen({ name: "home" });
+  };
+
+  return (
+    <>
+      <CardDefs />
+      {screen.name === "home" && (
+        <Home
+          settings={settings}
+          setSettings={setSettings}
+          onSolo={(resume) => setScreen({ name: "solo", resume })}
+          onRules={() => setShowRules(true)}
+        />
+      )}
+      {screen.name === "solo" && <SoloGame settings={settings} resume={screen.resume} onExit={goHome} />}
+      {showRules && <RulesDialog onClose={() => setShowRules(false)} />}
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ home
+
+function Home(props: { settings: SoloSettings; setSettings: (s: SoloSettings) => void; onSolo: (resume: boolean) => void; onRules: () => void }) {
+  const { settings, setSettings } = props;
+  const saved = useMemo(() => savedSoloGame(), []);
+  return (
+    <div className="home">
+      <div className="home-hero">
+        <div className="hero-fan" aria-hidden="true">
+          {[38, 51, 25].map((c, i) => (
+            <PlayingCard key={c} card={c} className="hero-card" style={{ "--i": i } as React.CSSProperties} />
+          ))}
+        </div>
+        <h1>
+          Cutthroat Spades<span className="title-mark"><SuitIcon suit={3} size={30} /></span>
+        </h1>
+        <p className="tagline">Three players, no partners, 17 cards each. Bid your tricks, make them alone, and set the other two.</p>
+      </div>
+
+      <div className="home-panels two">
+        <section className="panel">
+          <h2>Play the bots</h2>
+          {saved && (
+            <button className="primary-btn wide" onClick={() => props.onSolo(true)}>
+              Resume game <small>hand {saved.state.handNumber + 1} · {saved.difficulty}</small>
+            </button>
+          )}
+          <DifficultyPicker value={settings.difficulty} onChange={(difficulty) => setSettings({ ...settings, difficulty })} />
+          <label className="field">
+            <span>Your name</span>
+            <input value={settings.playerName} maxLength={16} placeholder="You" onChange={(e) => setSettings({ ...settings, playerName: e.target.value })} />
+          </label>
+          <label className="toggle">
+            <input type="checkbox" checked={settings.pace === 0.5} onChange={(e) => setSettings({ ...settings, pace: e.target.checked ? 0.5 : 1 })} />
+            <span>Fast bots</span>
+          </label>
+          <button
+            className={saved ? "secondary-btn wide" : "primary-btn wide"}
+            onClick={() => {
+              clearSoloGame();
+              props.onSolo(false);
+            }}
+          >
+            New game
+          </button>
+        </section>
+
+        <section className="panel">
+          <h2>House rules</h2>
+          <RulesEditor rules={settings.rules} onChange={(rules) => setSettings({ ...settings, rules })} />
+          <button className="link-btn" onClick={props.onRules}>How to play</button>
+        </section>
+      </div>
+      <footer className="home-foot">
+        <span>All rights reserved; source is public to read.</span>
+        <a href="https://github.com/Zach-Shirley/cutthroat-spades" target="_blank" rel="noreferrer">GitHub</a>
+      </footer>
+    </div>
+  );
+}
+
+const DIFFICULTY_INFO: Record<Difficulty, string> = {
+  easy: "Bids roughly and takes tricks whenever it can.",
+  normal: "Plays to its bid, dodges bags, and goes after a nil or a player close to being set.",
+  hard: "Reads the bids, then plays out dozens of possible deals before every bid and every card."
+};
+
+function DifficultyPicker({ value, onChange }: { value: Difficulty; onChange: (d: Difficulty) => void }) {
+  return (
+    <div className="field">
+      <span>Bot difficulty</span>
+      <div className="segmented" role="radiogroup" aria-label="Bot difficulty">
+        {(["easy", "normal", "hard"] as const).map((d) => (
+          <button key={d} role="radio" aria-checked={value === d} className={value === d ? "is-on" : ""} onClick={() => onChange(d)}>
+            {d[0].toUpperCase() + d.slice(1)}
+          </button>
+        ))}
+      </div>
+      <small className="muted">{DIFFICULTY_INFO[value]}</small>
+    </div>
+  );
+}
+
+function RulesEditor({ rules, onChange, disabled }: { rules: HouseRules; onChange: (r: HouseRules) => void; disabled?: boolean }) {
+  return (
+    <div className="rules-editor">
+      <div className="field">
+        <span>Game ends at</span>
+        <div className="segmented" role="radiogroup" aria-label="Target score">
+          {TARGET_OPTIONS.map((t) => (
+            <button key={t} role="radio" aria-checked={rules.targetScore === t} className={rules.targetScore === t ? "is-on" : ""} disabled={disabled} onClick={() => onChange({ ...rules, targetScore: t })}>
+              {t}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="toggle">
+        <input type="checkbox" checked={rules.nil} disabled={disabled} onChange={(e) => onChange({ ...rules, nil: e.target.checked })} />
+        <span>Allow nil bids (±100)</span>
+      </label>
+    </div>
+  );
+}
+
+function RulesDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <Dialog title="How to play" onClose={onClose} wide>
+      <div className="rules-text">
+        <p><strong>Players:</strong> three, every one for themselves. There are no partners and no shared tricks.</p>
+        <p><strong>The deal:</strong> each player gets 17 cards. The 52nd card is set aside face down and nobody plays it; the hand summary shows what it was. So one card you can't see is in nobody's hand.</p>
+        <p><strong>Bidding:</strong> starting left of the dealer, each player bids how many of the 17 tricks they will take, from 1 to 17, or <em>nil</em> (none). The bids don't have to add up to 17. When they add up to more, someone will be set.</p>
+        <p><strong>Play:</strong> the player left of the dealer leads. Follow the led suit if you can; otherwise play anything. Spades are trumps: the highest spade wins, else the highest card of the suit led. The winner leads the next trick.</p>
+        <p><strong>Breaking spades:</strong> you can't lead a spade until one has been played on another suit, unless you hold nothing but spades.</p>
+        <p><strong>Scoring:</strong> make your bid and score 10 per trick bid, plus 1 per extra trick (a <em>bag</em>). Fall short and lose 10 per trick bid.</p>
+        <p><strong>Bags:</strong> every time you collect 10 bags you lose 100 points.</p>
+        <p><strong>Nil:</strong> take no tricks at all for +100; take even one and lose 100. Every trick a nil bidder takes is also a bag. Nobody can cover for you, and both other players want you to fail.</p>
+        <p><strong>Winning:</strong> when anyone reaches 300 (or the target you pick), the highest score wins. If two players are tied for the lead, play goes on.</p>
+        <p><strong>Tips:</strong> with two opponents instead of three, kings and queens win more often than in four-handed Spades. Watch the scoreboard: helping one opponent set the other is often worth a bag. Tap a dimmed card to see why it can't be played.</p>
+      </div>
+    </Dialog>
+  );
+}
+
+// ------------------------------------------------------------------ solo
+
+function SoloGame({ settings, resume, onExit }: { settings: SoloSettings; resume: boolean; onExit: () => void }) {
+  const model = useLocalGame(settings, resume, onExit);
+  const [menu, setMenu] = useState(false);
+  const [confirmRestart, setConfirmRestart] = useState(false);
+  const r = model.view.rules;
+  const rulesText = [`game to ${r.targetScore}`, r.nil ? "nil allowed" : "no nil"].join(" · ");
+  return (
+    <>
+      <Table model={model} onMenu={() => setMenu(true)} />
+      {menu && (
+        <Dialog
+          title="Menu"
+          onClose={() => {
+            setMenu(false);
+            setConfirmRestart(false);
+          }}
+        >
+          <p className="muted">
+            Bots: {model.difficulty}{settings.pace < 1 ? ", fast" : ""}. Rules: {rulesText}. Your game is saved in this browser.
+          </p>
+          <div className="dialog-actions column">
+            <button className="secondary-btn" onClick={() => setMenu(false)}>Keep playing</button>
+            {confirmRestart ? (
+              <button
+                className="secondary-btn danger"
+                onClick={() => {
+                  model.newGame();
+                  setMenu(false);
+                  setConfirmRestart(false);
+                }}
+              >
+                Yes, throw this game away and restart
+              </button>
+            ) : (
+              <button className="secondary-btn" onClick={() => setConfirmRestart(true)}>
+                Restart (same rules)
+              </button>
+            )}
+            <button className="primary-btn" onClick={onExit}>Main menu</button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}
