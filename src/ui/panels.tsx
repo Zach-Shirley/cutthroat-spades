@@ -260,6 +260,8 @@ export function GameOverDialog({ model }: { model: TableModel }) {
   const nils = view.history.flatMap((h) => h.players.filter((p) => p.nil));
   const last = view.history[view.history.length - 1];
   const [sheet, setSheet] = useState(false);
+  // The full scoreboard replaces this dialog rather than stacking on top of it; closing it comes back here.
+  if (sheet) return <ScoreSheet view={view} seats={seats} onClose={() => setSheet(false)} />;
   const place = places.indexOf(you);
   return (
     <Dialog title={won ? "You win!" : "Game over"} className="gameover-dialog" wide>
@@ -286,7 +288,6 @@ export function GameOverDialog({ model }: { model: TableModel }) {
         {view.history.length} hand{view.history.length === 1 ? "" : "s"} · {nils.filter((n) => n.made).length}/{nils.length} nils made ·{" "}
         <button className="link-btn" onClick={() => setSheet(true)}>Full scoreboard</button>
       </p>
-      {sheet && <ScoreSheet view={view} seats={seats} onClose={() => setSheet(false)} />}
       <div className="dialog-actions">
         <button className="primary-btn" onClick={model.newGame}>Play again</button>
         <button className="secondary-btn" onClick={model.leave}>Main menu</button>

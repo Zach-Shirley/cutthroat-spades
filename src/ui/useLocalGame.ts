@@ -27,6 +27,10 @@ const SAVE_KEY = "cutthroat-spades.solo.game";
 export const TRICK_PAUSE_MS = 1250;
 const BOT_DELAY_MS = 620;
 const HARD_SAMPLES = 128;
+/** Hard bots shrink their search on a slow device so a move never freezes the page for long. */
+const MIN_SAMPLES = 32;
+const SLOW_THINK_MS = 180;
+const FAST_THINK_MS = 60;
 
 export function savedSoloGame(): SavedGame | null {
   const saved = load<SavedGame | null>(SAVE_KEY, null);
@@ -52,6 +56,7 @@ export function useLocalGame(settings: SoloSettings, resume: boolean, onExit: ()
   });
   const { state, difficulty } = game;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const samples = useRef(HARD_SAMPLES);
 
   useEffect(() => {
     save(SAVE_KEY, { version: 2, state, difficulty } satisfies SavedGame);
@@ -75,7 +80,26 @@ export function useLocalGame(settings: SoloSettings, resume: boolean, onExit: ()
     if ((state.phase === "bidding" || state.phase === "playing") && state.turn !== 0) {
       const justFinished = state.phase === "playing" && state.trick.length === 0 && state.tricks.length > 0;
       const delay = (BOT_DELAY_MS + (justFinished ? TRICK_PAUSE_MS : 0)) * settings.pace;
-      timer.current = setTimeout(() => update((s) => botAct(s, s.turn, difficulty, { samples: HARD_SAMPLES })), delay);
+      const started = performance.now();
+      // Think first, then show the move once the usual pause is up: thinking time comes out of the pause
+      // instead of adding to it.
+      timer.current = setTimeout(() => {
+        const t0 = performance.now();
+        let next: GameState;
+        try {
+          next = botAct(state, state.turn, difficulty, { samples: samples.current });
+        } catch (error) {
+          console.warn(error);
+          return;
+        }
+        const took = performance.now() - t0;
+        if (difficulty === "hard") {
+          if (took > SLOW_THINK_MS) samples.current = Math.max(MIN_SAMPLES, Math.round(samples.current * 0.7));
+          else if (took < FAST_THINK_MS) samples.current = Math.min(HARD_SAMPLES, samples.current + 16);
+        }
+        const wait = Math.max(0, delay - (performance.now() - started));
+        timer.current = setTimeout(() => update((s) => (s === state ? next : s)), wait);
+      }, 40);
     }
     return () => {
       if (timer.current) clearTimeout(timer.current);

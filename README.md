@@ -52,7 +52,7 @@ Tap a dimmed card to see why it can't be played. With a mouse, one click plays a
 
 - **Easy** bids from a rough count of its hand, takes a trick whenever it can, and plays a random legal card one time in four.
 - **Normal** bids from a trick count fitted to 17-card hands, shaded down a little because a set costs far more than a bag (see below). It shades further when the bids already made leave too few tricks, and up when it is close to 10 bags. It wins tricks while it still needs them, and after that it ducks to avoid bags. The exception is an opponent who needs nearly every trick left: then it keeps winning to set them. It wins cheaply as last to play, trumps in with its lowest winning spade, and saves winners when it can't hold the trick. As a nil bidder it sheds its highest card that still loses. Against a nil it leads low into the nil bidder and lets them win.
-- **Hard** chooses every bid and every card by simulation. To bid, it tries the Normal bid, its neighbours and nil on sampled deals, has the later bidders answer as Normal would, and plays each hand out. To play a card, it deals the unseen cards 128 times. Side cards respect the suits each player has shown out of, and one card always goes to the out pile. It then resamples those deals by how well they fit each bid: a player who bid nil probably holds no high spades. It plays each legal card out to the end of the hand with the Normal policy for all three seats, and picks the card with the best average result. Results are scored exactly (bid, nil, bags and the bag penalty) as its own points minus the other two's, weighted a little towards whoever is leading.
+- **Hard** chooses every bid and every card by simulation. To bid, it tries the Normal bid, its neighbours and nil on sampled deals, has the later bidders answer as Normal would, and plays each hand out. To play a card, it deals the unseen cards 128 times (fewer on a slow device, down to 32, so a move never freezes the page for long). Side cards respect the suits each player has shown out of, and one card always goes to the out pile. It then resamples those deals by how well they fit each bid: a player who bid nil probably holds no high spades. It plays each legal card out to the end of the hand with the Normal policy for all three seats, and picks the card with the best average result. Results are scored exactly (bid, nil, bags and the bag penalty) as its own points minus the other two's, weighted a little towards whoever is leading.
 
 ### Calibrating the trick count
 
@@ -142,7 +142,7 @@ Never tested: a physical phone or tablet, Safari or Firefox, and how the sounds 
 ## Known limitations
 
 - Bots only: there is no online play.
-- Hard runs on the main thread. It takes tens of milliseconds per card on a laptop, and a little longer for its bid; a slow phone may pause briefly.
+- Hard runs on the main thread. It takes tens of milliseconds per card on a laptop, and a little longer for its bid. It thinks before the bot's usual pause ends, so the thinking time comes out of the pause, and it cuts its sample count when a move takes longer than 180 ms.
 - At phone width all 17 cards fit in one row, so each card shows only a narrow strip until the hand thins out. Tap-to-select and sliding along the hand make the strips easy to pick.
 
 ## Story
