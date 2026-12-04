@@ -12,6 +12,8 @@ export interface TableModel {
   view: PlayerView;
   seats: SeatDisplay[];
   difficulty: Difficulty;
+  /** Solo only: change the bots' level mid-game (takes effect from their next move). */
+  setDifficulty?(d: Difficulty): void;
   bid(bid: number): void;
   play(card: Card): void;
   ready(): void;

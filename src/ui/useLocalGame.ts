@@ -85,6 +85,7 @@ export function useLocalGame(settings: SoloSettings, resume: boolean, onExit: ()
       kind: s === 0 ? "you" : "bot"
     })),
     difficulty,
+    setDifficulty: (d: Difficulty) => setGame((g) => ({ ...g, difficulty: d })),
     bid: (bid: number) => update((s) => placeBid(s, 0, bid)),
     play: (card: Card) => update((s) => playCard(s, 0, card)),
     ready: () => update((s) => (s.phase === "handOver" ? nextHand(s) : s)),

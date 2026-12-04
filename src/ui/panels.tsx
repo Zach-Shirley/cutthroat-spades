@@ -3,6 +3,7 @@ import { cardLabel } from "../engine/cards";
 import { BAG_LIMIT, BAG_PENALTY, HAND_SIZE, standings, type CompletedTrick, type HandResult, type Seat } from "../engine/game";
 import type { PlayerView } from "../engine/view";
 import { PlayingCard, SuitIcon } from "./Card";
+import { ScoreChart } from "./ScoreChart";
 import { POSITION_NAMES, relativePosition, seatName, type SeatDisplay, type TableModel } from "./model";
 
 export function Dialog({ title, onClose, children, wide, className = "" }: { title: string; onClose?: () => void; children: ReactNode; wide?: boolean; className?: string }) {
@@ -32,6 +33,8 @@ export function Dialog({ title, onClose, children, wide, className = "" }: { tit
 const fmt = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
 /** You first, then the player on your left, then the one on your right. */
+/** Matches the player board: you in gold, the left seat pink, the right seat teal. */
+const SEAT_LINE_COLORS = ["var(--gold)", "#f2a7bb", "#9be0cd"];
 const tableOrder = (you: Seat): Seat[] => [0, 1, 2].map((k) => ((you + k) % 3) as Seat);
 
 export function ScoreSheet({ view, seats, onClose }: { view: PlayerView; seats: SeatDisplay[]; onClose: () => void }) {
@@ -41,6 +44,10 @@ export function ScoreSheet({ view, seats, onClose }: { view: PlayerView; seats: 
       <p className="dialog-sub">
         First to {view.rules.targetScore} wins; the highest score takes it. Every {BAG_LIMIT} bags cost {BAG_PENALTY}.
       </p>
+      <ScoreChart
+        target={view.rules.targetScore}
+        series={order.map((s, k) => ({ label: seatName(seats, s, view.seat), totals: view.history.map((h) => h.totals[s]), you: s === view.seat, color: SEAT_LINE_COLORS[k] }))}
+      />
       <div className="score-scroll">
         <table className="score-table">
           <thead>
