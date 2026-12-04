@@ -571,7 +571,7 @@ function SeatPlate(props: { seat: Seat; view: PlayerView; display: SeatDisplay; 
             <>
               <strong className={nilBroken ? "is-bad" : ""}>{view.won[seat]}</strong>
               <span className={`plate-bid ${isNil ? "is-nil" : ""} ${nilBroken ? "is-bad" : ""}`}>
-                {isNil ? `nil${nilBroken ? " broken" : ""}` : `of ${bid}`}
+                {isNil ? `${view.blind[seat] ? "blind nil" : "nil"}${nilBroken ? " broken" : ""}` : `of ${bid}`}
               </span>
             </>
           ) : (
