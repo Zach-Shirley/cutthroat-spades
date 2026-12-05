@@ -4,6 +4,7 @@ import { BAG_LIMIT, BAG_PENALTY, HAND_SIZE, standings, type CompletedTrick, type
 import type { PlayerView } from "../engine/view";
 import { PlayingCard, SuitIcon } from "./Card";
 import { ScoreChart } from "./ScoreChart";
+import { GameOverRecord } from "./stats";
 import { POSITION_NAMES, relativePosition, seatName, type SeatDisplay, type TableModel } from "./model";
 
 export function Dialog({ title, onClose, children, wide, className = "" }: { title: string; onClose?: () => void; children: ReactNode; wide?: boolean; className?: string }) {
@@ -278,6 +279,7 @@ export function GameOverDialog({ model }: { model: TableModel }) {
           </li>
         ))}
       </ol>
+      <GameOverRecord id={model.recordId ?? null} />
       {last && (
         <details className="final-hand" open>
           <summary>Last hand ({last.handNumber + 1}) scored</summary>
