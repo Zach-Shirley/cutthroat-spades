@@ -2,7 +2,7 @@
 
 ![A Cutthroat Spades hand: bidding against two bots, then the first tricks](docs/screenshots/hero.gif)
 
-Spades for three, with no partners. Each player gets 17 cards, and the 52nd card goes face down out of play. You bid your own tricks, make them alone, and every hand you try to set the other two while they try to set you. You play two bots at Easy, Normal or Hard. The game installs as an app and plays offline.
+Spades for three, with no partners. Each player gets 17 cards, and the 52nd card goes face down out of play. You bid your own tricks, make them alone, and every hand you try to set the other two while they try to set you. You play two bots at Easy, Normal or Hard. The game installs as an app and plays offline. A Daily deal button on the home screen starts a game whose deals are seeded from today's local date, so everyone gets the same cards that day.
 
 **Status: complete, deployed and playable.** Scripted browser runs and an exploratory AI tester have played it through. It has not been tried on a physical phone.
 

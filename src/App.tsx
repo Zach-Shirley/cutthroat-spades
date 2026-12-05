@@ -9,9 +9,10 @@ import { load, save } from "./ui/storage";
 import { Table } from "./ui/Table";
 import { resetTips } from "./ui/coach";
 import { getVolume, isMuted, onSoundChange, setMuted, setVolume, sfx } from "./ui/sound";
+import { dailyLabel, dailyPlayed, dateKey } from "./ui/daily";
 import { clearSoloGame, savedSoloGame, useLocalGame, type SoloSettings } from "./ui/useLocalGame";
 
-type Screen = { name: "home" } | { name: "solo"; resume: boolean };
+type Screen = { name: "home" } | { name: "solo"; resume: boolean; daily?: string };
 
 const SETTINGS_KEY = "cutthroat-spades.settings";
 const SOLO_FLAG = "cutthroat-spades.inSolo";
@@ -58,11 +59,11 @@ export default function App() {
         <Home
           settings={settings}
           setSettings={setSettings}
-          onSolo={(resume) => setScreen({ name: "solo", resume })}
+          onSolo={(resume, daily) => setScreen({ name: "solo", resume, daily })}
           onRules={() => setShowRules(true)}
         />
       )}
-      {screen.name === "solo" && <SoloGame settings={settings} resume={screen.resume} onExit={goHome} />}
+      {screen.name === "solo" && <SoloGame settings={settings} resume={screen.resume} daily={screen.daily} onExit={goHome} />}
       {showRules && <RulesDialog onClose={() => setShowRules(false)} />}
     </>
   );
@@ -70,11 +71,13 @@ export default function App() {
 
 // ------------------------------------------------------------------ home
 
-function Home(props: { settings: SoloSettings; setSettings: (s: SoloSettings) => void; onSolo: (resume: boolean) => void; onRules: () => void }) {
+function Home(props: { settings: SoloSettings; setSettings: (s: SoloSettings) => void; onSolo: (resume: boolean, daily?: string) => void; onRules: () => void }) {
   const { settings, setSettings } = props;
   const saved = useMemo(() => savedSoloGame(), []);
   const record = useRecord();
   const [showRecord, setShowRecord] = useState(false);
+  const today = dateKey();
+  const played = dailyPlayed(today);
   return (
     <div className="home">
       <div className="home-hero">
@@ -114,6 +117,15 @@ function Home(props: { settings: SoloSettings; setSettings: (s: SoloSettings) =>
             }}
           >
             New game
+          </button>
+          <button
+            className="secondary-btn wide"
+            onClick={() => {
+              clearSoloGame();
+              props.onSolo(false, today);
+            }}
+          >
+            Daily deal{played ? " (played today)" : ""} <small>{dailyLabel(today)}</small>
           </button>
           <button className="link-btn record-link" onClick={() => setShowRecord(true)}>
             Your record{record.games > 0 ? ` · ${record.wins} win${record.wins === 1 ? "" : "s"} in ${record.games}` : ""}
@@ -211,8 +223,8 @@ function RulesDialog({ onClose }: { onClose: () => void }) {
 
 // ------------------------------------------------------------------ solo
 
-function SoloGame({ settings, resume, onExit }: { settings: SoloSettings; resume: boolean; onExit: () => void }) {
-  const model = useLocalGame(settings, resume, onExit);
+function SoloGame({ settings, resume, daily, onExit }: { settings: SoloSettings; resume: boolean; daily?: string; onExit: () => void }) {
+  const model = useLocalGame(settings, resume, onExit, daily);
   const [menu, setMenu] = useState(false);
   const [rules, setRules] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
@@ -230,6 +242,7 @@ function SoloGame({ settings, resume, onExit }: { settings: SoloSettings; resume
   };
   return (
     <>
+      {model.daily && <div className="daily-badge">Daily deal · {dailyLabel(model.daily)}</div>}
       <Table
         model={model}
         onMenu={() => {

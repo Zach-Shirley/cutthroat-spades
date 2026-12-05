@@ -6,6 +6,7 @@ import { randomSeed } from "../engine/rng";
 import { viewFor } from "../engine/view";
 import type { TableModel } from "./model";
 import { gameId, recordGame, summarize } from "./stats";
+import { dailySeed, markDailyPlayed } from "./daily";
 import { load, save } from "./storage";
 
 export const BOT_NAMES_SOLO = ["You", "Marlow", "Juniper"];
@@ -22,6 +23,8 @@ interface SavedGame {
   version: 2;
   state: GameState;
   difficulty: Difficulty;
+  /** Set for a Daily deal game: the local date ("YYYY-MM-DD") its seed came from. */
+  daily?: string;
 }
 
 const SAVE_KEY = "cutthroat-spades.solo.game";
@@ -49,19 +52,20 @@ export function clearSoloGame() {
   save(SAVE_KEY, null);
 }
 
-export function useLocalGame(settings: SoloSettings, resume: boolean, onExit: () => void): TableModel {
-  const [game, setGame] = useState<{ state: GameState; difficulty: Difficulty }>(() => {
+export function useLocalGame(settings: SoloSettings, resume: boolean, onExit: () => void, dailyStart?: string): TableModel & { daily?: string } {
+  const [game, setGame] = useState<{ state: GameState; difficulty: Difficulty; daily?: string }>(() => {
     const saved = resume ? savedSoloGame() : null;
-    if (saved) return { state: saved.state, difficulty: saved.difficulty };
+    if (saved) return { state: saved.state, difficulty: saved.difficulty, daily: saved.daily };
+    if (dailyStart) return { state: createGame(settings.rules, dailySeed(dailyStart)), difficulty: settings.difficulty, daily: dailyStart };
     return { state: createGame(settings.rules, randomSeed()), difficulty: settings.difficulty };
   });
-  const { state, difficulty } = game;
+  const { state, difficulty, daily } = game;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const samples = useRef(HARD_SAMPLES);
 
   useEffect(() => {
-    save(SAVE_KEY, { version: 2, state, difficulty } satisfies SavedGame);
-  }, [state, difficulty]);
+    save(SAVE_KEY, { version: 2, state, difficulty, daily } satisfies SavedGame);
+  }, [state, difficulty, daily]);
 
   const update = useCallback((fn: (s: GameState) => GameState) => {
     setGame((g) => {
@@ -109,13 +113,17 @@ export function useLocalGame(settings: SoloSettings, resume: boolean, onExit: ()
 
   // A finished game goes into your record once (the record ignores an id it has already counted).
   useEffect(() => {
-    if (state.phase === "gameOver") recordGame(summarize(state, difficulty));
-  }, [state, difficulty]);
+    if (state.phase === "gameOver") {
+      recordGame(summarize(state, difficulty));
+      if (daily) markDailyPlayed(daily);
+    }
+  }, [state, difficulty, daily]);
 
   const view = useMemo(() => viewFor(state, 0), [state]);
 
   return {
     view,
+    daily,
     seats: SEATS.map((s) => ({
       name: s === 0 ? settings.playerName || "You" : BOT_NAMES_SOLO[s],
       kind: s === 0 ? "you" : "bot"
